@@ -1,0 +1,179 @@
+"""Cache, mock data, favorites, and (if Flask is installed) the HTTP endpoints."""
+import pytest
+
+import db
+from cache import TTLCache
+from parsing import (ProviderError, parse_bus_predictions, parse_bus_vehicles,
+                     parse_train_arrivals, parse_train_positions)
+from providers.base import RawSource
+from providers.mock import MockSource
+from service import TransitService
+from stops import search_stops
+
+
+# ----- cache -----
+
+def test_cache_expires_after_ttl():
+    now = [0.0]
+    cache = TTLCache(30, clock=lambda: now[0])
+    cache.set("k", "v")
+    assert cache.get("k") == ("v", True)
+    now[0] = 31
+    assert cache.get("k") == ("v", False)
+    assert cache.get("missing") == (None, False)
+
+
+class CountingSource(RawSource):
+    def __init__(self, inner):
+        self.inner, self.calls, self.fail = inner, 0, False
+
+    def _go(self, fn, *args):
+        self.calls += 1
+        if self.fail:
+            raise ProviderError("CTA is down")
+        return fn(*args)
+
+    def train_arrivals(self, stop_id): return self._go(self.inner.train_arrivals, stop_id)
+    def bus_predictions(self, ids): return self._go(self.inner.bus_predictions, ids)
+    def train_positions(self, codes): return self._go(self.inner.train_positions, codes)
+    def bus_vehicles(self, routes): return self._go(self.inner.bus_vehicles, routes)
+
+
+def test_service_caches_so_frontend_never_hammers_cta():
+    source = CountingSource(MockSource())
+    service = TransitService(source, cache_ttl=30)
+    for _ in range(5):
+        service.arrivals("train", "30085")
+    assert source.calls == 1
+
+
+def test_service_serves_stale_data_when_cta_fails():
+    now = [0.0]
+    source = CountingSource(MockSource())
+    service = TransitService(source, cache_ttl=30, clock=lambda: now[0])
+    first = service.arrivals("bus", "14786")
+    assert first["stale"] is False
+    now[0] = 100
+    source.fail = True
+    again = service.arrivals("bus", "14786")
+    assert again["stale"] is True and again["arrivals"]
+
+
+def test_service_raises_when_cta_fails_and_nothing_cached():
+    source = CountingSource(MockSource())
+    source.fail = True
+    with pytest.raises(ProviderError):
+        TransitService(source).arrivals("train", "30085")
+
+
+def test_bus_route_filter_does_not_split_the_cache():
+    source = CountingSource(MockSource())
+    service = TransitService(source)
+    both = service.arrivals("bus", "14786")["arrivals"]
+    only22 = service.arrivals("bus", "14786", routes=["22"])["arrivals"]
+    assert {a["route"] for a in both} == {"22", "36"}
+    assert {a["route"] for a in only22} == {"22"}
+    assert source.calls == 1
+
+
+# ----- mock data goes through the REAL parsers -----
+
+def test_mock_train_arrivals_parse():
+    items = parse_train_arrivals(MockSource().train_arrivals("30085"))
+    assert items and all(isinstance(a["minutes"], int) for a in items)
+
+
+def test_mock_bus_arrivals_parse_and_empty_stop_is_friendly():
+    mock = MockSource()
+    assert parse_bus_predictions(mock.bus_predictions(["14786"]))
+    assert parse_bus_predictions(mock.bus_predictions(["99999"])) == []
+
+
+def test_mock_unknown_train_stop_is_empty_not_a_crash():
+    assert parse_train_arrivals(MockSource().train_arrivals("12345")) == []
+
+
+def test_mock_due_shows_up_when_bus_is_seconds_away():
+    # Pick a moment when the first 22 bus at stop 14786 is ~30s out.
+    base = 1_800_000_000
+    period = 8 * 60
+    offset = (14786 + 22) % 8
+    first_arrival = base - ((base - offset * 60) % period) + period
+    mock = MockSource(clock=lambda: first_arrival - 30)
+    soonest = parse_bus_predictions(mock.bus_predictions(["14786"]), routes=["22"])[0]
+    assert soonest["due"] is True and soonest["minutes"] == 0
+
+
+def test_mock_vehicles_move_over_time():
+    first = parse_bus_vehicles(MockSource(clock=lambda: 1_800_000_000).bus_vehicles(["22"]))
+    later = parse_bus_vehicles(MockSource(clock=lambda: 1_800_000_030).bus_vehicles(["22"]))
+    assert first and first[0]["lat"] != later[0]["lat"]
+
+
+def test_mock_train_positions_parse():
+    assert parse_train_positions(MockSource().train_positions(["red", "blue"]))
+
+
+# ----- stop search -----
+
+def test_stop_search_by_name_words_any_case():
+    assert [s["id"] for s in search_stops("HARRISON red")] == ["30085", "30084"]
+    assert search_stops("clark", stop_type="bus")[0]["type"] == "bus"
+    assert search_stops("zzzz") == []
+
+
+# ----- favorites -----
+
+def test_favorites_add_list_remove(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    fav = db.add_favorite(path, "bus", "14786", "Clark & Division", ["22", "36"])
+    assert fav["routes"] == ["22", "36"]
+    db.add_favorite(path, "bus", "14786", "Clark & Division", ["22"])  # same stop: updates
+    assert len(db.list_favorites(path)) == 1
+    assert db.list_favorites(path)[0]["routes"] == ["22"]
+    assert db.remove_favorite(path, fav["id"]) is True
+    assert db.remove_favorite(path, fav["id"]) is False
+    assert db.list_favorites(path) == []
+
+
+def test_favorites_reject_bad_input(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    with pytest.raises(ValueError):
+        db.add_favorite(path, "ferry", "1", "x")
+    with pytest.raises(ValueError):
+        db.add_favorite(path, "bus", "  ", "x")
+
+
+# ----- HTTP endpoints (skipped automatically if Flask isn't installed) -----
+
+@pytest.fixture
+def client(tmp_path):
+    pytest.importorskip("flask")
+    from app import create_app
+    from config import Config
+    return create_app(Config(mock_mode=True, db_path=str(tmp_path / "f.sqlite3"))).test_client()
+
+
+def test_http_health_and_search(client):
+    assert client.get("/api/health").get_json()["mock_mode"] is True
+    assert client.get("/api/stops/search?q=harrison").get_json()["stops"]
+
+
+def test_http_arrivals_and_bad_request(client):
+    ok = client.get("/api/arrivals?type=train&stop=30085").get_json()
+    assert ok["arrivals"] and ok["stale"] is False
+    assert client.get("/api/arrivals?type=bus&stop=99999").get_json()["arrivals"] == []
+    assert client.get("/api/arrivals?type=boat&stop=1").status_code == 400
+
+
+def test_http_favorites_flow_and_dashboard(client):
+    created = client.post("/api/favorites", json={"type": "bus", "stop_id": "14786"})
+    assert created.status_code == 201
+    fav = created.get_json()
+    assert fav["routes"] == ["22", "36"] and "Clark" in fav["stop_name"]
+    dash = client.get("/api/favorites/arrivals").get_json()["favorites"]
+    assert dash[0]["arrivals"]
+    assert client.get("/api/vehicles").get_json()["vehicles"]  # defaults to favorite routes
+    assert client.delete(f"/api/favorites/{fav['id']}").status_code == 200
+    assert client.delete(f"/api/favorites/{fav['id']}").status_code == 404
+    assert client.post("/api/favorites", json={"type": "ferry"}).status_code == 400

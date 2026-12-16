@@ -1,0 +1,16 @@
+{
+  "_note": "PLACEHOLDER stops for mock mode. The IDs are made up so the UI has something to search. Real IDs arrive in Phase 4 (CTA publishes a stop list; bus stops come from the getstops API).",
+  "stops": [
+    {"type": "train", "id": "30085", "name": "Harrison (Red Line, toward 95th/Dan Ryan)", "route": "Red", "destination": "95th/Dan Ryan", "lat": 41.8741, "lon": -87.6270},
+    {"type": "train", "id": "30084", "name": "Harrison (Red Line, toward Howard)", "route": "Red", "destination": "Howard", "lat": 41.8741, "lon": -87.6270},
+    {"type": "train", "id": "30256", "name": "Belmont (Red Line, toward 95th/Dan Ryan)", "route": "Red", "destination": "95th/Dan Ryan", "lat": 41.9398, "lon": -87.6534},
+    {"type": "train", "id": "30074", "name": "Clark/Lake (Blue Line, toward O'Hare)", "route": "Blue", "destination": "O'Hare", "lat": 41.8857, "lon": -87.6310},
+    {"type": "train", "id": "30073", "name": "Clark/Lake (Blue Line, toward Forest Park)", "route": "Blue", "destination": "Forest Park", "lat": 41.8857, "lon": -87.6310},
+    {"type": "train", "id": "30255", "name": "Belmont (Brown Line, toward Loop)", "route": "Brown", "destination": "Loop", "lat": 41.9396, "lon": -87.6535},
+    {"type": "bus", "id": "14786", "name": "Clark & Division (Southbound)", "route": "22", "routes": ["22", "36"], "destination": "Downtown", "lat": 41.9040, "lon": -87.6310},
+    {"type": "bus", "id": "14787", "name": "Clark & Division (Northbound)", "route": "22", "routes": ["22"], "destination": "Howard", "lat": 41.9040, "lon": -87.6311},
+    {"type": "bus", "id": "5921", "name": "Broadway & Belmont (Southbound)", "route": "36", "routes": ["36"], "destination": "Downtown", "lat": 41.9400, "lon": -87.6470},
+    {"type": "bus", "id": "6402", "name": "Michigan & Randolph (Northbound)", "route": "151", "routes": ["151"], "destination": "Sheridan", "lat": 41.8845, "lon": -87.6243},
+    {"type": "bus", "id": "99999", "name": "Demo: stop with no service", "route": "22", "routes": ["22"], "destination": "Nowhere", "lat": 41.9000, "lon": -87.6300}
+  ]
+}
