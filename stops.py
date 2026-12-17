@@ -1,4 +1,6 @@
 """Stop catalog + search by name (the CTA APIs only understand numeric IDs)."""
+
+from __future__ import annotations
 import json
 from pathlib import Path
 

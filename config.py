@@ -1,4 +1,6 @@
 """Settings, read from environment variables (and a .env file if present)."""
+
+from __future__ import annotations
 import os
 from dataclasses import dataclass
 
