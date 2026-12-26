@@ -1,35 +1,63 @@
-"""Stop catalog + search by name (the CTA APIs only understand numeric IDs)."""
+"""Stop catalog + search by name (the CTA APIs only understand numeric IDs).
 
+Two catalogs exist:
+  * data/stops.json       small made-up sample, used in mock mode
+  * data/stops_live.json  every real CTA stop, built by scripts/build_stops.py (live mode)
+"""
 from __future__ import annotations
+
 import json
 from pathlib import Path
 
-_STOPS_FILE = Path(__file__).parent / "data" / "stops.json"
-_cache = None
+DATA_DIR = Path(__file__).parent / "data"
+SAMPLE_FILE = DATA_DIR / "stops.json"
+LIVE_FILE = DATA_DIR / "stops_live.json"
 
 
-def load_stops() -> list[dict]:
-    global _cache
-    if _cache is None:
-        _cache = json.loads(_STOPS_FILE.read_text())["stops"]
-    return _cache
+class CatalogMissing(Exception):
+    """The real stop list hasn't been built yet."""
 
 
-def find_stop(stop_type: str, stop_id: str):
-    for stop in load_stops():
-        if stop["type"] == stop_type and stop["id"] == str(stop_id):
-            return stop
-    return None
+class StopCatalog:
+    def __init__(self, path: Path = SAMPLE_FILE):
+        self.path = Path(path)
+        self._stops = None
+
+    def load(self) -> list[dict]:
+        if self._stops is None:
+            if not self.path.exists():
+                raise CatalogMissing(
+                    f"{self.path.name} not found. Run:  python3 scripts/build_stops.py")
+            self._stops = json.loads(self.path.read_text())["stops"]
+        return self._stops
+
+    def find(self, stop_type: str, stop_id: str):
+        for stop in self.load():
+            if stop["type"] == stop_type and stop["id"] == str(stop_id):
+                return stop
+        return None
+
+    def search(self, query: str, stop_type: str | None = None, limit: int = 20) -> list[dict]:
+        """Every word typed must appear in the stop's name, routes, direction or id.
+
+        Best matches first: train platforms before bus stops (there are far fewer of them,
+        and they'd otherwise be buried), then names that start with what you typed."""
+        words = query.lower().split()
+        matches = []
+        for stop in self.load():
+            if stop_type and stop["type"] != stop_type:
+                continue
+            routes = " ".join(stop.get("routes") or [stop.get("route", "")])
+            haystack = f"{stop['name']} {routes} {stop['id']}".lower()
+            if all(word in haystack for word in words):
+                starts = stop["name"].lower().startswith(words[0]) if words else False
+                matches.append(((stop["type"] != "train", not starts), stop))
+        matches.sort(key=lambda pair: pair[0])      # stable: keeps catalog order within a rank
+        return [stop for _, stop in matches[:limit]]
 
 
-def search_stops(query: str, stop_type: str | None = None, limit: int = 20) -> list[dict]:
-    """Every word typed must appear in the stop name (or route). Case-insensitive."""
-    words = query.lower().split()
-    results = []
-    for stop in load_stops():
-        if stop_type and stop["type"] != stop_type:
-            continue
-        haystack = f"{stop['name']} {stop['route']} {stop['id']}".lower()
-        if all(word in haystack for word in words):
-            results.append(stop)
-    return results[:limit]
+# The sample catalog, used by the mock data and by simple callers/tests.
+_sample = StopCatalog(SAMPLE_FILE)
+load_stops = _sample.load
+find_stop = _sample.find
+search_stops = _sample.search

@@ -10,3 +10,6 @@ __pycache__/
 # Local data (your favorites)
 *.sqlite3
 *.db
+
+# Built by scripts/build_stops.py (CTA's data; build it yourself)
+data/stops_live.json

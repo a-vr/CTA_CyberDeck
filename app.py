@@ -7,7 +7,7 @@ from __future__ import annotations
 from flask import Flask, jsonify, render_template, request
 
 import db
-import stops as stop_catalog
+from stops import LIVE_FILE, SAMPLE_FILE, CatalogMissing, StopCatalog
 from config import Config
 from parsing import ProviderError
 from providers.cta import CtaSource
@@ -20,6 +20,8 @@ def create_app(config: Config | None = None, source=None) -> Flask:
     if source is None:
         source = MockSource() if config.mock_mode else CtaSource(config.train_key, config.bus_key)
     service = TransitService(source, cache_ttl=config.cache_ttl)
+    # Mock mode searches a small made-up list; live mode needs the real stop list.
+    stop_catalog = StopCatalog(SAMPLE_FILE if config.mock_mode else LIVE_FILE)
 
     app = Flask(__name__)
 
@@ -37,7 +39,10 @@ def create_app(config: Config | None = None, source=None) -> Flask:
     @app.get("/api/stops/search")
     def search():
         query = request.args.get("q", "").strip()
-        results = stop_catalog.search_stops(query, request.args.get("type")) if query else []
+        try:
+            results = stop_catalog.search(query, request.args.get("type")) if query else []
+        except CatalogMissing as exc:
+            return fail(str(exc), 503)
         return jsonify({"stops": results})
 
     @app.get("/api/arrivals")
@@ -51,12 +56,18 @@ def create_app(config: Config | None = None, source=None) -> Flask:
         except (ProviderError, OSError) as exc:  # includes network errors
             return fail(f"Could not get arrivals: {exc}", 502)
 
+    def safe_find(stop_type, stop_id):
+        try:
+            return stop_catalog.find(stop_type, stop_id)
+        except CatalogMissing:
+            return None
+
     def favorites_with_coords():
         """Favorites saved before the map existed have no coordinates; borrow them from the catalog."""
         favorites = db.list_favorites(config.db_path)
         for fav in favorites:
             if fav["lat"] is None:
-                stop = stop_catalog.find_stop(fav["type"], fav["stop_id"])
+                stop = safe_find(fav["type"], fav["stop_id"])
                 if stop:
                     fav["lat"], fav["lon"] = stop["lat"], stop["lon"]
         return favorites
@@ -68,9 +79,9 @@ def create_app(config: Config | None = None, source=None) -> Flask:
     @app.post("/api/favorites")
     def add_favorite():
         data = request.get_json(silent=True) or {}
-        stop = stop_catalog.find_stop(data.get("type"), data.get("stop_id", ""))
+        stop = safe_find(data.get("type"), data.get("stop_id", ""))
         name = data.get("stop_name") or (stop["name"] if stop else "")
-        routes = data.get("routes") or (stop.get("routes") or [stop["route"]] if stop else [])
+        routes = data.get("routes") or ((stop.get("routes") or [stop["route"]]) if stop else [])
         try:
             favorite = db.add_favorite(
                 config.db_path, data.get("type"), data.get("stop_id", ""), name, routes,

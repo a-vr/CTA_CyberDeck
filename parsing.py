@@ -3,8 +3,9 @@
 This is the most bug-prone part of the project (CTA's JSON has quirks), so it
 is plain Python with no network and no Flask, which makes it easy to test.
 
-NOTE: the response shapes below come from memory of the CTA docs, not from a
-live check. Phase 4 re-verifies them against the official docs and real keys.
+The response shapes below follow the official CTA developer guides (Train Tracker
+API guide; Bus Tracker API v3.0 guide, rev. 2025-04-21) and real error replies
+captured from the live APIs.
 
 Clean arrival format (same for trains and buses):
     {
@@ -18,6 +19,7 @@ Clean arrival format (same for trains and buses):
       "delayed": False,      # CTA's delay flag (isDly / dly)
       "scheduled": False,    # trains only: schedule-based, not live GPS
       "fault": False,        # trains only: CTA says the prediction may be off
+      "dropoff_only": False, # buses only: "expressed" stop, bus won't pick anyone up
       "vehicle": "415",      # run number / bus id
     }
 """
@@ -35,6 +37,24 @@ TRAIN_LINES = {
 
 class ProviderError(Exception):
     """CTA (or our client) said something is really wrong: bad key, rate limit..."""
+
+
+def train_error(code, message) -> ProviderError:
+    hint = {
+        101: " Check CTA_TRAIN_API_KEY in your .env file.",
+        102: " The daily request limit was reached; it resets at midnight.",
+    }.get(_to_int(code), "")
+    return ProviderError(f"Train Tracker error {code}: {message}.{hint}")
+
+
+def bus_error(message) -> ProviderError:
+    text = (message or "").lower()
+    hint = ""
+    if "api access key" in text:
+        hint = " Check CTA_BUS_API_KEY in your .env file."
+    elif "transaction limit" in text:
+        hint = " The daily request limit was reached; it resets at midnight."
+    return ProviderError(f"Bus Tracker error: {message}.{hint}")
 
 
 # ---------- small helpers -------------------------------------------------
@@ -65,8 +85,9 @@ def _parse_time(text, fmt_candidates):
 
 
 def parse_train_time(text):
-    # e.g. "2026-12-16T10:04:30". CTA sends Chicago local time with no zone.
-    return _parse_time(text, ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"))
+    # JSON: "2026-12-16T10:04:30". The older/XML style "20261216 10:04:30" is accepted too.
+    # CTA sends Chicago local time with no zone.
+    return _parse_time(text, ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y%m%d %H:%M:%S"))
 
 
 def parse_bus_time(text):
@@ -97,6 +118,11 @@ def _to_int(value, default=0):
 # ---------- train arrivals ------------------------------------------------
 
 # CTA messages that just mean "nothing to show" rather than "something broke".
+# Bus Tracker "dyn" (dynamic action) codes whose predictions must not be shown:
+# 1 canceled, 12 delayed cancel, 16/17 invalidated trip, 18 canceled new trip.
+HIDDEN_DYN = {1, 12, 16, 17, 18}
+DYN_EXPRESSED = 4   # drop-off only
+
 _EMPTY_HINTS = ("no service", "no arrival", "no data", "no results", "no vehicles")
 
 
@@ -115,7 +141,7 @@ def parse_train_arrivals(raw, now=None):
         message = body.get("errNm")
         if _looks_empty(message):
             return []
-        raise ProviderError(f"Train Tracker error {body.get('errCd')}: {message}")
+        raise train_error(body.get("errCd"), message)
 
     reference = parse_train_time(body.get("tmst")) or now or datetime.now(CHICAGO)
 
@@ -140,6 +166,7 @@ def parse_train_arrivals(raw, now=None):
             "delayed": _truthy(eta.get("isDly")),
             "scheduled": _truthy(eta.get("isSch")),
             "fault": _truthy(eta.get("isFlt")),
+            "dropoff_only": False,
             "vehicle": eta.get("rn"),
         })
     return sorted(arrivals, key=_sort_key)
@@ -163,7 +190,7 @@ def parse_bus_predictions(raw, routes=None, now=None):
     if not predictions:
         real_errors = [e for e in errors if not _looks_empty(e.get("msg"))]
         if real_errors:
-            raise ProviderError(f"Bus Tracker error: {real_errors[0].get('msg')}")
+            raise bus_error(real_errors[0].get("msg"))
         return []
 
     wanted = {str(r).upper() for r in routes} if routes else None
@@ -172,6 +199,9 @@ def parse_bus_predictions(raw, routes=None, now=None):
     for prd in predictions:
         route = str(prd.get("rt", ""))
         if wanted is not None and route.upper() not in wanted:
+            continue
+        dyn = _to_int(prd.get("dyn"))
+        if dyn in HIDDEN_DYN:       # canceled / invalidated: that bus isn't coming
             continue
 
         countdown = str(prd.get("prdctdn", "")).strip().upper()
@@ -199,6 +229,7 @@ def parse_bus_predictions(raw, routes=None, now=None):
             "delayed": delayed,
             "scheduled": False,
             "fault": False,
+            "dropoff_only": dyn == DYN_EXPRESSED,
             "vehicle": prd.get("vid"),
         })
     return sorted(arrivals, key=_sort_key)
@@ -217,7 +248,7 @@ def parse_train_positions(raw):
     if not isinstance(body, dict):
         raise ProviderError("Unexpected Train Tracker response (no 'ctatt').")
     if _to_int(body.get("errCd")) != 0 and not _looks_empty(body.get("errNm")):
-        raise ProviderError(f"Train Tracker error {body.get('errCd')}: {body.get('errNm')}")
+        raise train_error(body.get("errCd"), body.get("errNm"))
 
     vehicles = []
     for route in _as_list(body.get("route")):
@@ -248,7 +279,7 @@ def parse_bus_vehicles(raw):
     if not items:
         real_errors = [e for e in _as_list(body.get("error")) if not _looks_empty(e.get("msg"))]
         if real_errors:
-            raise ProviderError(f"Bus Tracker error: {real_errors[0].get('msg')}")
+            raise bus_error(real_errors[0].get("msg"))
         return []
 
     vehicles = []

@@ -4,7 +4,7 @@ A small web app showing live CTA bus and L-train arrivals for your favorite
 stops, plus a live vehicle map. It runs on your laptop now and later on a
 Raspberry Pi touchscreen in Chromium kiosk mode.
 
-**Status: Phase 3 of 6.** Backend, fake data, favorites UI and the live map work. Real CTA data is Phase 4.
+**Status: Phase 4 of 6.** Everything works with fake data, and real CTA data is wired up (see "Going live"). Pi setup is Phase 5.
 
 ## How it works (the 30-second version)
 
@@ -38,7 +38,7 @@ cp .env.example .env             # defaults to MOCK_MODE=true; nothing to edit y
 ```bash
 pytest
 ```
-You should see `47 passed` (all tests, including the web endpoint tests).
+You should see `87 passed` (all tests, including the web endpoint tests).
 
 ## Run the server
 ```bash
@@ -61,6 +61,44 @@ Then open **http://127.0.0.1:5000/** in a browser. Tip: make the window about
 - **+ Add stop:** type part of a name (try `harrison` or `clark`), filter by
   Trains/Buses, tap a result. Shared bus stops ask which routes to keep.
 - Try the always-empty mock stop: search `no service` to see the empty state.
+
+## Going live (real CTA data)
+
+You need two separate keys: a **Train Tracker** key and a **Bus Tracker** key (both free,
+from the CTA developer center). Put them in `.env` (never in git):
+
+```
+MOCK_MODE=false
+CTA_TRAIN_API_KEY=your-train-key
+CTA_BUS_API_KEY=your-bus-key
+```
+
+**1. Check the keys work** (prints real arrivals; never prints your keys):
+```bash
+python3 scripts/check_live.py
+```
+Expect four sections (train arrivals, bus predictions, train positions, bus positions). Empty
+results are normal late at night. Add `--train-stop`, `--bus-stop`, `--bus-route`, `--line` to try other stops.
+
+**2. Build the real stop list once** (downloads CTA's public stop data, about 100 MB, and
+makes about 400 small API requests to learn which routes use each stop; takes a few minutes):
+```bash
+python3 scripts/build_stops.py
+```
+It writes `data/stops_live.json` (git-ignored). Re-run it now and then. Train platforms that
+had no trains running at that moment stay unlabeled; running it again during the day fills them in.
+`--no-enrich` skips the API requests (search works, but without routes and directions).
+
+**3. Run the app** (`python3 app.py`), search for a real stop (train platforms are listed
+first), add it, and watch the arrivals and map.
+
+Notes:
+- Live mode keeps favorites in `favorites-live.sqlite3`, separate from the demo favorites,
+  because demo stops have made-up IDs. Set `DB_PATH` to override.
+- CTA allows 100,000 requests per key per day. The backend caches for 30 seconds, so a handful
+  of favorites uses a few thousand.
+- Canceled buses are hidden; "drop-off only" buses get a tag.
+- If CTA is unreachable the screens keep showing the last good data, marked stale.
 
 ## The map
 
@@ -99,7 +137,7 @@ Each arrival looks like:
 
 Train `30085` (Harrison, Red), `30074` (Clark/Lake, Blue). Bus `14786`
 (Clark & Division, routes 22 and 36 share it), and bus `99999`, a stop that
-always has no service. Mock stop IDs are placeholders; real ones come in Phase 4.
+always has no service. Mock stop IDs are placeholders; real ones come from `scripts/build_stops.py` (see "Going live").
 Mock "delayed" flags switch on and off every 10 minutes so you can see that state.
 
 ## Project layout
@@ -108,6 +146,7 @@ Mock "delayed" flags switch on and off every 10 minutes so you can see that stat
 - `templates/index.html`, `static/css/theme.css`, `static/js/app.js`, `static/js/map.js`: the touchscreen UI
 - `parsing.py`: raw CTA JSON to clean data (all the weird cases live here)
 - `service.py`, `cache.py`: caching + stale fallback
-- `providers/mock.py`: fake data. `providers/cta.py`: real clients (Phase 4)
+- `providers/mock.py`: fake data. `providers/cta.py`: real CTA clients
+- `catalog_build.py`, `scripts/build_stops.py`: builds the real stop list. `scripts/check_live.py`: key smoke test
 - `db.py`: favorites. `stops.py` + `data/stops.json`: stop search
 - `tests/`: pytest tests

@@ -91,6 +91,7 @@ function arrivalRow(arrival) {
     el("div", { class: "dest" }, arrival.destination || ""),
     arrival.delayed && el("span", { class: "tag delayed" }, "DELAYED"),
     arrival.scheduled && el("span", { class: "tag info", title: "Based on the timetable, not a live GPS fix" }, "SCHEDULED"),
+    arrival.dropoff_only && el("span", { class: "tag info", title: "This bus will let people off but not pick anyone up" }, "DROP-OFF ONLY"),
     arrival.fault && el("span", { class: "tag info", title: "CTA flagged this prediction as possibly inaccurate" }, "UNSURE"),
     minsNode);
 }
