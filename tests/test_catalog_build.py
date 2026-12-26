@@ -153,8 +153,9 @@ def test_live_mode_uses_its_own_favorites_file(monkeypatch):
 def test_http_search_in_live_mode_without_catalog_says_how_to_fix(tmp_path, monkeypatch):
     pytest.importorskip("flask")
     import app as app_module
+    import stops
     from config import Config as Cfg
-    monkeypatch.setattr(app_module, "LIVE_FILE", tmp_path / "missing.json")
+    monkeypatch.setattr(stops, "LIVE_FILE", tmp_path / "missing.json")
     from providers.mock import MockSource
     client = app_module.create_app(Cfg(mock_mode=False, db_path=str(tmp_path / "f.sqlite3")),
                                    source=MockSource()).test_client()
@@ -191,3 +192,50 @@ def test_browse_lists_everything_trains_first_then_alphabetical_with_cap(tmp_pat
     assert len(capped) == 3 and total == 4
     buses, total = catalog.browse("bus")
     assert [s["id"] for s in buses] == ["1", "2"] and total == 2
+
+
+# ---------- mock mode can use the real stop list ---------------------------------------
+
+def test_default_catalog_choice(tmp_path):
+    from stops import default_catalog
+    live, sample = tmp_path / "live.json", tmp_path / "sample.json"
+    sample.write_text(json.dumps({"stops": []}))
+    assert default_catalog(True, live, sample)[1] == "sample"          # mock, no real list yet
+    live.write_text(json.dumps({"stops": []}))
+    assert default_catalog(True, live, sample)[1] == "live"            # mock, real list built
+    assert default_catalog(False, live, sample)[1] == "live"           # live mode always real
+    assert default_catalog(False, tmp_path / "nope.json", sample)[0].path.name == "nope.json"
+
+
+def real_style_catalog(tmp_path):
+    """Stops shaped like scripts/build_stops.py output, with routes the sample never had."""
+    stops = build_catalog(rows(), {"1850": {"22": "Southbound", "X9": "Southbound", "J14": "Southbound"}},
+                          {"30285": {"lines": {"G", "Pink"}, "toward": "Service toward Harlem/Lake"}})
+    stops.append({"type": "bus", "id": "7777", "name": "No routes known (#7777)", "route": "", "routes": [],
+                  "lat": 41.9, "lon": -87.6})
+    stops.append({"type": "train", "id": "30999", "name": "Mystery (platform 30999)", "route": "", "routes": [],
+                  "lat": 41.9, "lon": -87.6})
+    path = tmp_path / "live.json"
+    path.write_text(json.dumps({"stops": stops}))
+    return StopCatalog(path)
+
+
+def test_mock_handles_real_style_stops_any_route_name(tmp_path):
+    from parsing import parse_bus_predictions, parse_train_arrivals, parse_bus_vehicles
+    from providers.mock import MockSource
+    mock = MockSource(catalog=real_style_catalog(tmp_path))
+    buses = parse_bus_predictions(mock.bus_predictions(["1850"]))
+    assert {b["route"] for b in buses} == {"22", "X9", "J14"}
+    assert all(b["destination"] == "Southbound" for b in buses)
+    trains = parse_train_arrivals(mock.train_arrivals("30285"))
+    assert trains and trains[0]["route"] == "Green" and trains[0]["destination"] == "Harlem/Lake"
+
+
+def test_mock_gives_clean_empty_results_for_stops_it_knows_nothing_about(tmp_path):
+    from parsing import parse_bus_predictions, parse_train_arrivals, parse_bus_vehicles
+    from providers.mock import MockSource
+    mock = MockSource(catalog=real_style_catalog(tmp_path))
+    assert parse_bus_predictions(mock.bus_predictions(["7777"])) == []        # no routes known
+    assert parse_train_arrivals(mock.train_arrivals("30999")) == []           # platform with no line
+    assert parse_bus_predictions(mock.bus_predictions(["424242"])) == []      # not in the list
+    assert parse_bus_vehicles(mock.bus_vehicles(["X9"])) == []                # no drawn path for this route

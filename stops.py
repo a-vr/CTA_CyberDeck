@@ -64,6 +64,19 @@ class StopCatalog:
         return stops[:limit], len(stops)
 
 
+def default_catalog(mock_mode: bool, live_file: Path | None = None,
+                    sample_file: Path | None = None) -> tuple[StopCatalog, str]:
+    """Which stop list to use, plus a label for it ("live" or "sample").
+
+    Live mode always uses the real list. Mock mode uses the real list too when you've built
+    it (so you can test the UI against ~11,000 real stops), and the small sample otherwise.
+    """
+    live_file, sample_file = live_file or LIVE_FILE, sample_file or SAMPLE_FILE
+    if not mock_mode or live_file.exists():
+        return StopCatalog(live_file), "live"
+    return StopCatalog(sample_file), "sample"
+
+
 # The sample catalog, used by the mock data and by simple callers/tests.
 _sample = StopCatalog(SAMPLE_FILE)
 load_stops = _sample.load

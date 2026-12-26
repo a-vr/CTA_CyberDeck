@@ -147,8 +147,10 @@ def test_favorites_reject_bad_input(tmp_path):
 # ----- HTTP endpoints (skipped automatically if Flask isn't installed) -----
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
     pytest.importorskip("flask")
+    import stops
+    monkeypatch.setattr(stops, "LIVE_FILE", tmp_path / "no-live-list.json")   # ignore YOUR real stop list
     from app import create_app
     from config import Config
     return create_app(Config(mock_mode=True, db_path=str(tmp_path / "f.sqlite3"))).test_client()

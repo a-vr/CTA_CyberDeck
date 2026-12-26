@@ -7,16 +7,21 @@ is exercised in mock mode too.
 Everything is computed from the clock, so countdowns tick down and vehicles
 glide along their routes. No randomness: the same moment gives the same data.
 """
+from __future__ import annotations
+
 import math
+import re
 import time
 from datetime import datetime, timedelta
 
 from parsing import CHICAGO
 from providers.base import RawSource
-from stops import find_stop
+from stops import SAMPLE_FILE, StopCatalog
 
 # How the Train Tracker API spells each line in its "rt" field.
-API_ROUTE_CODE = {"Red": "Red", "Blue": "Blue", "Brown": "Brn"}
+API_ROUTE_CODE = {"Red": "Red", "Blue": "Blue", "Brown": "Brn", "Green": "G",
+                  "Orange": "Org", "Purple": "P", "Pink": "Pink", "Yellow": "Y"}
+DEFAULT_HEADWAY_MIN = 10   # for routes we have no specific frequency for (real stop lists have ~130)
 
 # Minutes between vehicles, per route.
 HEADWAY_MIN = {"Red": 7, "Blue": 9, "Brown": 8, "22": 8, "36": 12, "151": 10}
@@ -34,6 +39,11 @@ ROUTE_PATHS = {
 }
 VEHICLES_PER_ROUTE = {"red": 6, "blue": 6, "brn": 4, "22": 4, "36": 3, "151": 3}
 LOOP_SECONDS = 50 * 60  # one end-to-end-and-back trip
+
+
+def _route_number(route: str) -> int:
+    """A stable number for any route name, including "X9" or "J14"."""
+    return int(route) if route.isdigit() else sum(map(ord, route))
 
 
 def _fmt_train(dt: datetime) -> str:
@@ -58,8 +68,10 @@ def _is_delayed(stop_id: str, now_epoch: float) -> bool:
 
 
 class MockSource(RawSource):
-    def __init__(self, clock=time.time):
+    def __init__(self, clock=time.time, catalog: StopCatalog | None = None):
         self._clock = clock
+        # Which stops exist. Usually the small sample list, but it can be the real stop list.
+        self.catalog = catalog or StopCatalog(SAMPLE_FILE)
 
     def _now(self):
         epoch = self._clock()
@@ -69,22 +81,24 @@ class MockSource(RawSource):
 
     def train_arrivals(self, stop_id):
         epoch, now = self._now()
-        stop = find_stop("train", stop_id)
+        stop = self.catalog.find("train", stop_id)
         body = {"tmst": _fmt_train(now), "errCd": "0", "errNm": None}
-        if stop is None:
+        if stop is None or not stop.get("route"):     # unknown stop, or a platform with no line info
             body["errCd"] = "502"
             body["errNm"] = "No data found for that stop"  # looks "empty" to the parser
             return {"ctatt": body}
 
         etas = []
-        offset = int(stop_id) % HEADWAY_MIN[stop["route"]]
-        for i, secs in enumerate(_upcoming_seconds(HEADWAY_MIN[stop["route"]], offset, epoch)):
+        headway = HEADWAY_MIN.get(stop["route"], DEFAULT_HEADWAY_MIN)
+        offset = int(stop_id) % headway
+        destination = re.sub(r"^toward\s+", "", stop.get("destination") or "") or "Terminal"
+        for i, secs in enumerate(_upcoming_seconds(headway, offset, epoch)):
             arrive = now + timedelta(seconds=secs)
             etas.append({
                 "staId": "40000", "stpId": stop["id"], "staNm": stop["name"].split(" (")[0],
-                "stpDe": stop["destination"], "rn": str(400 + i * 7 + offset),
-                "rt": API_ROUTE_CODE[stop["route"]],
-                "destSt": "30001", "destNm": stop["destination"], "trDr": "5",
+                "stpDe": "Service " + (stop.get("destination") or "toward " + destination), "rn": str(400 + i * 7 + offset),
+                "rt": API_ROUTE_CODE.get(stop["route"], stop["route"]),
+                "destSt": "30001", "destNm": destination, "trDr": "5",
                 "prdt": _fmt_train(now), "arrT": _fmt_train(arrive),
                 "isApp": "1" if secs <= 60 else "0",
                 "isSch": "0", "isFlt": "0",
@@ -101,20 +115,22 @@ class MockSource(RawSource):
         epoch, now = self._now()
         predictions, errors = [], []
         for stop_id in stop_ids:
-            stop = find_stop("bus", stop_id)
-            if stop is None or stop_id == "99999":
+            stop = self.catalog.find("bus", stop_id)
+            if stop is None or stop_id == "99999" or not stop.get("routes"):
                 errors.append({"stpid": stop_id, "msg": "No service scheduled"})
                 continue
             for route in stop["routes"]:
-                headway = HEADWAY_MIN[route]
-                offset = (int(stop_id) + int(route)) % headway
+                headway = HEADWAY_MIN.get(route, DEFAULT_HEADWAY_MIN)
+                offset = (int(stop_id) + _route_number(route)) % headway
+                direction = (stop.get("directions") or ["Southbound"])[0]
+                destination = stop.get("destination") or direction
                 for i, secs in enumerate(_upcoming_seconds(headway, offset, epoch, count=3)):
                     delayed = i == 0 and _is_delayed(stop_id, epoch)
                     predictions.append({
                         "tmstmp": _fmt_bus(now), "typ": "A", "stpnm": stop["name"],
-                        "stpid": stop_id, "vid": str(1800 + int(route) % 100 * 10 + i),
-                        "dstp": 1000 + i * 900, "rt": route, "rtdd": route, "rtdir": "Southbound",
-                        "des": stop["destination"],
+                        "stpid": stop_id, "vid": str(1800 + _route_number(route) % 100 * 10 + i),
+                        "dstp": 1000 + i * 900, "rt": route, "rtdd": route, "rtdir": direction,
+                        "des": destination,
                         "prdtm": _fmt_bus(now + timedelta(seconds=secs)),
                         "tablockid": f"{route} -101", "tatripid": str(100000 + i), "dly": delayed,
                         # CTA sends minutes as a STRING, and "DUE" when under ~1 minute.
@@ -168,7 +184,7 @@ class MockSource(RawSource):
         for route in routes:
             for i, lat, lon, bearing in self._vehicles_on(route, epoch):
                 vehicles.append({
-                    "vid": str(1800 + int(route) % 100 * 10 + i), "tmstmp": _fmt_bus(now),
+                    "vid": str(1800 + _route_number(route) % 100 * 10 + i), "tmstmp": _fmt_bus(now),
                     "lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "hdg": str(round(bearing)),
                     "pid": 1000 + i, "rt": route, "des": "Downtown", "pdist": 5000,
                     "dly": False, "tatripid": str(100000 + i), "tablockid": f"{route} -101",

@@ -7,7 +7,7 @@ from __future__ import annotations
 from flask import Flask, jsonify, render_template, request
 
 import db
-from stops import LIVE_FILE, SAMPLE_FILE, CatalogMissing, StopCatalog
+from stops import CatalogMissing, default_catalog
 from config import Config
 from parsing import ProviderError
 from providers.cta import CtaSource
@@ -17,11 +17,12 @@ from service import TransitService
 
 def create_app(config: Config | None = None, source=None) -> Flask:
     config = config or Config.from_env()
+    # Which stops exist: the real list if built (always in live mode), else a small sample.
+    stop_catalog, catalog_name = default_catalog(config.mock_mode)
     if source is None:
-        source = MockSource() if config.mock_mode else CtaSource(config.train_key, config.bus_key)
+        source = (MockSource(catalog=stop_catalog) if config.mock_mode
+                  else CtaSource(config.train_key, config.bus_key))
     service = TransitService(source, cache_ttl=config.cache_ttl)
-    # Mock mode searches a small made-up list; live mode needs the real stop list.
-    stop_catalog = StopCatalog(SAMPLE_FILE if config.mock_mode else LIVE_FILE)
 
     app = Flask(__name__)
 
@@ -34,7 +35,7 @@ def create_app(config: Config | None = None, source=None) -> Flask:
 
     @app.get("/api/health")
     def health():
-        return jsonify({"ok": True, "mock_mode": config.mock_mode})
+        return jsonify({"ok": True, "mock_mode": config.mock_mode, "stop_list": catalog_name})
 
     @app.get("/api/stops/search")
     def search():

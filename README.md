@@ -101,6 +101,24 @@ Notes:
 - Canceled buses are hidden; "drop-off only" buses get a tag.
 - If CTA is unreachable the screens keep showing the last good data, marked stale.
 
+## Testing with the real stop list in mock mode
+
+Once you've run `python3 scripts/build_stops.py`, **mock mode uses your real stop list too**
+(`/api/health` shows `"stop_list": "live"`). You get ~11,000 real stop names, IDs and locations
+to test search, scrolling, the route picker and the map, while the *arrivals and vehicles stay
+fake* (see below). Delete `data/stops_live.json` to go back to the small sample list.
+
+What's fake and what isn't in mock mode with the real list:
+- Real: stop names, IDs, locations, which routes and directions use each stop.
+- Fake: arrival times (a steady rhythm per route, default every 10 minutes) and vehicle
+  positions. Only the Red, Blue, Brown, 22, 36 and 151 routes have drawn paths, so other
+  routes show "No vehicles running" on the map.
+- Demo favorites saved earlier use made-up sample IDs, so with the real list they will show
+  "No upcoming arrivals". Remove them or re-add real stops.
+
+To test that real CTA data itself is correct, use `scripts/check_live.py` or live mode.
+The stop list is not committed to git because CTA's data license is limited; build your own copy.
+
 ## The map
 
 Tap **Map** on the favorites screen. It shows live vehicles on the routes of your
