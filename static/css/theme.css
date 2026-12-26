@@ -90,3 +90,42 @@ body::after {
 .picker h2 { margin: 0 0 4px; font-size: 22px; }
 .picker p { margin: 0 0 10px; color: var(--dim); font-size: 16px; }
 .picker .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+
+/* ---------- map screen ---------- */
+.mapview { padding: 0; }
+#map-wrap { flex: 1; min-height: 0; position: relative; border-bottom: 2px solid var(--brass); }
+#map { position: absolute; inset: 0; background: #1a1712; }
+/* OpenStreetMap tiles are bright; this filter turns them dark and slightly sepia. */
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) sepia(.35) saturate(.7); }
+.map-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 20px; font-size: 22px; line-height: 1.5; color: var(--text);
+  background: rgba(20,16,12,.8); z-index: 1000; pointer-events: none; }
+.mapview .meta { padding: 4px 0 0; }
+.mapbar { padding: 4px 12px 8px; align-items: center; }
+.mapbar .btn { min-height: 52px; }
+.mapbar .filters { margin: 0; flex: 1; justify-content: center; }
+.mapbar .btn.chip { min-height: 48px; padding: 0 16px; }
+#btn-fit { min-width: 56px; font-size: 28px; padding: 0; }
+
+.leaflet-container { font-family: Georgia, "Iowan Old Style", serif; }
+.leaflet-control-attribution { background: rgba(20,16,12,.75) !important; color: var(--dim) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--brass) !important; }
+.leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 24px !important;
+  background: var(--panel) !important; color: var(--brass) !important; border-color: var(--line) !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); border: 1px solid var(--brass); }
+.leaflet-popup-content { margin: 10px 14px; font-size: 18px; line-height: 1.35; }
+.leaflet-popup-close-button { font-size: 26px !important; width: 36px !important; height: 36px !important; color: var(--brass) !important; }
+
+/* vehicle markers: a colored disc with the route label, and an arrow showing heading */
+.leaflet-marker-icon.veh-marker { transition: transform 2s linear; }          /* glide between refreshes */
+.leaflet-zoom-anim .leaflet-marker-icon.veh-marker { transition: transform .25s; }
+.veh { position: relative; width: 34px; height: 34px; }
+.veh .disc { position: absolute; inset: 5px; border-radius: 50%; background: var(--c, var(--brass)); color: #fff;
+  border: 2px solid #14100c; font: bold 12px/1 Georgia, serif; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 6px rgba(0,0,0,.8); }
+.veh.bus .disc { color: #14100c; }
+.veh .arrow { position: absolute; inset: 0; }
+.veh .arrow::before { content: ""; position: absolute; left: 50%; top: -1px; margin-left: -5px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--text); }
+.veh.late .disc { box-shadow: 0 0 0 3px var(--warn), 0 0 8px var(--warn); }
+.stoppin { fill: var(--brass); }

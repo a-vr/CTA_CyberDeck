@@ -151,6 +151,8 @@ async function removeFavorite(id) {
 function showScreen(name) {
   $("view-favs").hidden = name !== "favs";
   $("view-add").hidden = name !== "add";
+  $("view-map").hidden = name !== "map";
+  if (name === "map") openMap(); else closeMap();   // map.js
   if (name === "add") {
     state.picking = null;
     state.filterType = "";                        // always start from "All"
@@ -242,7 +244,8 @@ async function saveFavorite(stop, routes) {
   try {
     await api("/api/favorites", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: stop.type, stop_id: stop.id, stop_name: stop.name, routes }),
+      body: JSON.stringify({ type: stop.type, stop_id: stop.id, stop_name: stop.name, routes,
+                             lat: stop.lat, lon: stop.lon }),
     });
   } catch (err) {
     $("results").replaceChildren(el("div", { class: "errtext" }, "Couldn't save: " + err.message));
@@ -265,6 +268,8 @@ function tick() {                               // runs every second
 function start() {
   $("btn-add").addEventListener("click", () => showScreen("add"));
   $("btn-back").addEventListener("click", () => showScreen("favs"));
+  $("btn-map").addEventListener("click", () => showScreen("map"));
+  $("btn-map-back").addEventListener("click", () => showScreen("favs"));
   $("q").addEventListener("input", scheduleSearch);
   $("filters").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-type]");

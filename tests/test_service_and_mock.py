@@ -184,3 +184,31 @@ def test_http_serves_the_page_and_assets(client):
     assert page.status_code == 200 and b"CYBERDECK" in page.data
     assert client.get("/static/js/app.js").status_code == 200
     assert client.get("/static/css/theme.css").status_code == 200
+
+
+def test_favorites_store_coordinates(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    fav = db.add_favorite(path, "train", "30085", "Harrison", ["Red"], lat=41.87, lon=-87.62)
+    assert (fav["lat"], fav["lon"]) == (41.87, -87.62)
+    # Re-saving without coordinates must not erase the ones we already have.
+    again = db.add_favorite(path, "train", "30085", "Harrison", ["Red"])
+    assert (again["lat"], again["lon"]) == (41.87, -87.62)
+
+
+def test_old_database_without_coordinates_is_upgraded(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.sqlite3")
+    conn = sqlite3.connect(path)  # the Phase 1/2 schema: no lat/lon columns
+    conn.execute("""CREATE TABLE favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL,
+        stop_id TEXT NOT NULL, stop_name TEXT NOT NULL, routes TEXT NOT NULL DEFAULT '',
+        UNIQUE (type, stop_id))""")
+    conn.execute("INSERT INTO favorites (type, stop_id, stop_name, routes) VALUES ('bus','14786','Clark','22')")
+    conn.commit(); conn.close()
+    [fav] = db.list_favorites(path)
+    assert fav["stop_name"] == "Clark" and fav["lat"] is None
+
+
+def test_http_favorites_include_coordinates_from_catalog(client):
+    client.post("/api/favorites", json={"type": "train", "stop_id": "30085"})
+    [fav] = client.get("/api/favorites").get_json()["favorites"]
+    assert abs(fav["lat"] - 41.8741) < 1e-6

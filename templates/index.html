@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>Cyberdeck</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="/static/css/theme.css">
 </head>
 <body>
@@ -19,6 +20,7 @@
     <div id="fav-list" class="list"></div>
     <div id="fav-meta" class="meta"></div>
     <footer class="actions">
+      <button id="btn-map" class="btn big">Map</button>
       <button id="btn-add" class="btn primary big">+ Add stop</button>
     </footer>
   </main>
@@ -39,6 +41,26 @@
     </footer>
   </main>
 
+  <!-- Screen 3: live map -->
+  <main id="view-map" class="view mapview" hidden>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div id="map-msg" class="map-msg" hidden></div>
+    </div>
+    <div id="map-meta" class="meta"></div>
+    <footer class="actions mapbar">
+      <button id="btn-map-back" class="btn">&larr; Back</button>
+      <div class="filters" id="map-filters">
+        <button class="btn chip active" data-filter="both">Both</button>
+        <button class="btn chip" data-filter="train">Trains</button>
+        <button class="btn chip" data-filter="bus">Buses</button>
+      </div>
+      <button id="btn-fit" class="btn" aria-label="Recenter map">&#8982;</button>
+    </footer>
+  </main>
+
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/js/map.js"></script>
   <script src="/static/js/app.js"></script>
 </body>
 </html>

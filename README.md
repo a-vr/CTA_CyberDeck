@@ -4,7 +4,7 @@ A small web app showing live CTA bus and L-train arrivals for your favorite
 stops, plus a live vehicle map. It runs on your laptop now and later on a
 Raspberry Pi touchscreen in Chromium kiosk mode.
 
-**Status: Phase 2 of 6.** Backend, fake data, and the favorites UI work. The map is Phase 3.
+**Status: Phase 3 of 6.** Backend, fake data, favorites UI and the live map work. Real CTA data is Phase 4.
 
 ## How it works (the 30-second version)
 
@@ -38,7 +38,7 @@ cp .env.example .env             # defaults to MOCK_MODE=true; nothing to edit y
 ```bash
 pytest
 ```
-You should see `44 passed` (all tests, including the web endpoint tests).
+You should see `47 passed` (all tests, including the web endpoint tests).
 
 ## Run the server
 ```bash
@@ -61,6 +61,21 @@ Then open **http://127.0.0.1:5000/** in a browser. Tip: make the window about
 - **+ Add stop:** type part of a name (try `harrison` or `clark`), filter by
   Trains/Buses, tap a result. Shared bus stops ask which routes to keep.
 - Try the always-empty mock stop: search `no service` to see the empty state.
+
+## The map
+
+Tap **Map** on the favorites screen. It shows live vehicles on the routes of your
+favorites (a train line for a train stop, the chosen routes for a bus stop) and pins
+for your favorite stops. Markers refresh every 30 seconds and glide to their new spot.
+
+- **Both / Trains / Buses** toggle what is shown. ⌖ re-fits the map to everything shown.
+- Tap a vehicle to see its route, destination and whether it is delayed (amber ring = delayed).
+- The map fits itself when you open it or change the toggle, but not on every refresh,
+  so it never jumps while you are panning.
+- Map tiles come from OpenStreetMap over the internet (credit shown on the map). With no
+  connection the background goes blank but vehicles and favorites still work.
+- Leaflet 1.9.4 is bundled in `static/vendor/leaflet/` (BSD-2 license), so the app doesn't
+  depend on a CDN.
 
 ## Endpoints
 
@@ -90,7 +105,7 @@ Mock "delayed" flags switch on and off every 10 minutes so you can see that stat
 ## Project layout
 
 - `app.py`: Flask URLs (thin)
-- `templates/index.html`, `static/css/theme.css`, `static/js/app.js`: the touchscreen UI
+- `templates/index.html`, `static/css/theme.css`, `static/js/app.js`, `static/js/map.js`: the touchscreen UI
 - `parsing.py`: raw CTA JSON to clean data (all the weird cases live here)
 - `service.py`, `cache.py`: caching + stale fallback
 - `providers/mock.py`: fake data. `providers/cta.py`: real clients (Phase 4)

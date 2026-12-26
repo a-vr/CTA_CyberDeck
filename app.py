@@ -51,9 +51,19 @@ def create_app(config: Config | None = None, source=None) -> Flask:
         except (ProviderError, OSError) as exc:  # includes network errors
             return fail(f"Could not get arrivals: {exc}", 502)
 
+    def favorites_with_coords():
+        """Favorites saved before the map existed have no coordinates; borrow them from the catalog."""
+        favorites = db.list_favorites(config.db_path)
+        for fav in favorites:
+            if fav["lat"] is None:
+                stop = stop_catalog.find_stop(fav["type"], fav["stop_id"])
+                if stop:
+                    fav["lat"], fav["lon"] = stop["lat"], stop["lon"]
+        return favorites
+
     @app.get("/api/favorites")
     def get_favorites():
-        return jsonify({"favorites": db.list_favorites(config.db_path)})
+        return jsonify({"favorites": favorites_with_coords()})
 
     @app.post("/api/favorites")
     def add_favorite():
@@ -62,8 +72,10 @@ def create_app(config: Config | None = None, source=None) -> Flask:
         name = data.get("stop_name") or (stop["name"] if stop else "")
         routes = data.get("routes") or (stop.get("routes") or [stop["route"]] if stop else [])
         try:
-            favorite = db.add_favorite(config.db_path, data.get("type"), data.get("stop_id", ""),
-                                       name, routes)
+            favorite = db.add_favorite(
+                config.db_path, data.get("type"), data.get("stop_id", ""), name, routes,
+                lat=data.get("lat", stop["lat"] if stop else None),
+                lon=data.get("lon", stop["lon"] if stop else None))
         except ValueError as exc:
             return fail(str(exc), 400)
         return jsonify(favorite), 201
@@ -78,7 +90,7 @@ def create_app(config: Config | None = None, source=None) -> Flask:
     def favorites_arrivals():
         """Everything the dashboard needs in one call. One bad stop doesn't break the rest."""
         result = []
-        for fav in db.list_favorites(config.db_path):
+        for fav in favorites_with_coords():
             entry = dict(fav)
             try:
                 entry.update(service.arrivals(fav["type"], fav["stop_id"], fav["routes"] or None))
