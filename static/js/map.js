@@ -8,6 +8,7 @@
 
 const MAP_REFRESH_MS = 30 * 1000;
 const CHICAGO_CENTER = [41.8781, -87.6298];
+const HYDE_PARK = { center: [41.7943, -87.5907], zoom: 15 };
 const TRAIN_COLORS = {
   Red: "#c4372d", Blue: "#2a6bb5", Brown: "#7a5230", Green: "#2f8f4e",
   Orange: "#d9732a", Purple: "#6a3f9a", Pink: "#d97ab0", Yellow: "#d9c12a",
@@ -33,6 +34,7 @@ function openMap() {
       maxZoom: 19, attribution: "© OpenStreetMap contributors",
     }).addTo(mapState.map);
     mapState.stopLayer = L.layerGroup().addTo(mapState.map);
+    addHydeParkButton(mapState.map);
   }
   mapState.map.invalidateSize();         // the container was hidden until now
   loadMapData(true);
@@ -40,6 +42,20 @@ function openMap() {
   clearInterval(mapState.metaTimer);
   mapState.refreshTimer = setInterval(() => loadMapData(false), MAP_REFRESH_MS);
   mapState.metaTimer = setInterval(renderMapMeta, 1000);
+}
+
+/** A third button in the zoom control, under the + and - buttons: jump straight to Hyde Park. */
+function addHydeParkButton(map) {
+  const button = L.DomUtil.create("a", "leaflet-control-zoom-hp", map.zoomControl.getContainer());
+  button.href = "#";
+  button.textContent = "HP";
+  button.title = "Zoom to Hyde Park";
+  button.setAttribute("role", "button");
+  button.setAttribute("aria-label", "Zoom to Hyde Park");
+  L.DomEvent.on(button, "click", (event) => {
+    L.DomEvent.preventDefault(event);
+    map.setView(HYDE_PARK.center, HYDE_PARK.zoom);
+  });
 }
 
 function closeMap() {                    // stop polling when the screen isn't visible

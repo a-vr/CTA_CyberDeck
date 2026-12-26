@@ -110,6 +110,7 @@ body::after {
 .leaflet-container { font-family: Georgia, "Iowan Old Style", serif; }
 .leaflet-control-attribution { background: rgba(20,16,12,.75) !important; color: var(--dim) !important; font-size: 10px; }
 .leaflet-control-attribution a { color: var(--brass) !important; }
+.leaflet-control-zoom a.leaflet-control-zoom-hp { font: bold 15px/44px Georgia, serif; letter-spacing: .03em; text-align: center; }
 .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 24px !important;
   background: var(--panel) !important; color: var(--brass) !important; border-color: var(--line) !important; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); border: 1px solid var(--brass); }
