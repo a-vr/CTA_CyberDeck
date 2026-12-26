@@ -58,8 +58,9 @@ Then open **http://127.0.0.1:5000/** in a browser. Tip: make the window about
 - **Favorites screen:** one card per saved stop with the next 3 arrivals. The
   page refreshes from the backend every 30 seconds and counts minutes down in
   between. Amber `DELAYED` tags and `DUE` are shown. Tap ✕ then Remove to delete a stop.
-- **+ Add stop:** type part of a name (try `harrison` or `clark`), filter by
-  Trains/Buses, tap a result. Shared bus stops ask which routes to keep.
+- **+ Add stop:** opens with the full stop list (trains first, then buses, A to Z). Type to
+  narrow it (try `harrison` or `clark`), filter by Trains/Buses, tap a result. The real CTA list has
+  ~11,000 stops, so the untyped list shows the first 500 and says how many more there are. Shared bus stops ask which routes to keep.
 - Try the always-empty mock stop: search `no service` to see the empty state.
 
 ## Going live (real CTA data)

@@ -212,3 +212,12 @@ def test_http_favorites_include_coordinates_from_catalog(client):
     client.post("/api/favorites", json={"type": "train", "stop_id": "30085"})
     [fav] = client.get("/api/favorites").get_json()["favorites"]
     assert abs(fav["lat"] - 41.8741) < 1e-6
+
+
+def test_http_search_with_nothing_typed_lists_all_stops(client):
+    everything = client.get("/api/stops/search?q=").get_json()
+    assert everything["total"] == len(everything["stops"]) > 5
+    assert everything["stops"][0]["type"] == "train"            # trains come first
+    buses = client.get("/api/stops/search?q=&type=bus").get_json()["stops"]
+    assert buses and all(s["type"] == "bus" for s in buses)
+    assert len(client.get("/api/stops/search?q=harrison").get_json()["stops"]) == 2

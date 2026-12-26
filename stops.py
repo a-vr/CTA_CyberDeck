@@ -56,6 +56,14 @@ class StopCatalog:
         return [stop for _, stop in matches[:limit]]
 
 
+    def browse(self, stop_type: str | None = None, limit: int = 500) -> tuple[list[dict], int]:
+        """The whole list, for when nothing has been typed yet: trains first, then buses,
+        alphabetical within each. Returns (first `limit` stops, total number of stops)."""
+        stops = [s for s in self.load() if not stop_type or s["type"] == stop_type]
+        stops.sort(key=lambda s: (s["type"] != "train", s["name"].lower(), s["id"]))
+        return stops[:limit], len(stops)
+
+
 # The sample catalog, used by the mock data and by simple callers/tests.
 _sample = StopCatalog(SAMPLE_FILE)
 load_stops = _sample.load

@@ -168,6 +168,7 @@ function showScreen(name) {
 
 let searchTimer = null;
 function scheduleSearch() {
+  state.picking = null;                           // typing means "leave the route picker"
   clearTimeout(searchTimer);
   searchTimer = setTimeout(runSearch, SEARCH_DELAY_MS);
 }
@@ -180,24 +181,22 @@ async function runSearch() {
   const query = $("q").value.trim();
   const results = $("results");
   const seq = ++state.searchSeq;
-  state.picking = null;
-  if (!query) {
-    results.replaceChildren(el("div", { class: "hero" }, "Type part of a stop name,", el("br"), "like “harrison” or “clark”."));
-    return;
-  }
   try {
+    // With nothing typed, the backend returns the full (capped) stop list to browse.
     const params = new URLSearchParams({ q: query });
     if (state.filterType) params.set("type", state.filterType);
     const data = await api("/api/stops/search?" + params);
     if (seq !== state.searchSeq) return;        // a newer search is already running
-    renderResults(data.stops);
+    if (state.picking) return;                  // you tapped a stop meanwhile; don't wipe the route picker
+    renderResults(data.stops, query ? null : data.total);
   } catch (err) {
-    if (seq !== state.searchSeq) return;
+    if (seq !== state.searchSeq || state.picking) return;
     results.replaceChildren(el("div", { class: "errtext" }, "Search failed: " + err.message));
   }
 }
 
-function renderResults(stops) {
+/** `browseTotal` is set only when showing the unfiltered list, to explain a capped list. */
+function renderResults(stops, browseTotal) {
   const results = $("results");
   results.replaceChildren();
   if (!stops.length) {
@@ -211,6 +210,10 @@ function renderResults(stops) {
       el("span", { class: "kind" }, stop.type === "train" ? "TRAIN" : "BUS"),
       el("span", { class: "rname" }, stop.name),
       saved && el("span", { class: "saved" }, "✓ Saved")));
+  }
+  if (browseTotal && browseTotal > stops.length) {
+    results.append(el("div", { class: "meta" },
+      `Showing ${stops.length} of ${browseTotal} stops. Type to find the rest.`));
   }
 }
 
@@ -238,7 +241,7 @@ function renderPicker() {
     el("div", { class: "actions" },
       el("button", { class: "btn primary big", disabled: selected.size ? null : "",
         onclick: () => saveFavorite(stop, stop.routes.filter((r) => selected.has(r))) }, "Save"),
-      el("button", { class: "btn big", onclick: runSearch }, "Cancel"))));
+      el("button", { class: "btn big", onclick: () => { state.picking = null; runSearch(); } }, "Cancel"))));
 }
 
 async function saveFavorite(stop, routes) {
@@ -275,6 +278,7 @@ function start() {
   $("filters").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-type]");
     if (!button) return;
+    state.picking = null;
     state.filterType = button.dataset.type;
     document.querySelectorAll("#filters .chip").forEach((b) => b.classList.toggle("active", b === button));
     runSearch();

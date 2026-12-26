@@ -173,3 +173,21 @@ def test_search_puts_trains_first_then_names_starting_with_the_query(tmp_path):
     path.write_text(json.dumps({"stops": stops}))
     assert [s["id"] for s in StopCatalog(path).search("harrison")] == ["30285", "30001", "2", "1"]
     assert len(StopCatalog(path).search("harrison", limit=2)) == 2
+
+
+def test_browse_lists_everything_trains_first_then_alphabetical_with_cap(tmp_path):
+    stops = [
+        {"type": "bus", "id": "2", "name": "Zebra & Main", "routes": ["7"]},
+        {"type": "train", "id": "30002", "name": "Roosevelt", "routes": ["Red"]},
+        {"type": "bus", "id": "1", "name": "apple & Main", "routes": ["7"]},
+        {"type": "train", "id": "30001", "name": "Belmont", "routes": ["Red"]},
+    ]
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"stops": stops}))
+    catalog = StopCatalog(path)
+    everything, total = catalog.browse()
+    assert [s["id"] for s in everything] == ["30001", "30002", "1", "2"] and total == 4
+    capped, total = catalog.browse(limit=3)
+    assert len(capped) == 3 and total == 4
+    buses, total = catalog.browse("bus")
+    assert [s["id"] for s in buses] == ["1", "2"] and total == 2

@@ -39,11 +39,15 @@ def create_app(config: Config | None = None, source=None) -> Flask:
     @app.get("/api/stops/search")
     def search():
         query = request.args.get("q", "").strip()
+        stop_type = request.args.get("type")
         try:
-            results = stop_catalog.search(query, request.args.get("type")) if query else []
+            if query:
+                results = stop_catalog.search(query, stop_type)
+                return jsonify({"stops": results, "total": len(results)})
+            results, total = stop_catalog.browse(stop_type)   # nothing typed: list everything
+            return jsonify({"stops": results, "total": total})
         except CatalogMissing as exc:
             return fail(str(exc), 503)
-        return jsonify({"stops": results})
 
     @app.get("/api/arrivals")
     def arrivals():
