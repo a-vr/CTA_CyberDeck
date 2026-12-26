@@ -4,7 +4,7 @@ A small web app showing live CTA bus and L-train arrivals for your favorite
 stops, plus a live vehicle map. It runs on your laptop now and later on a
 Raspberry Pi touchscreen in Chromium kiosk mode.
 
-**Status: Phase 1 of 6.** Backend and fake data work. The touchscreen UI is Phase 2.
+**Status: Phase 2 of 6.** Backend, fake data, and the favorites UI work. The map is Phase 3.
 
 ## How it works (the 30-second version)
 
@@ -38,7 +38,7 @@ cp .env.example .env             # defaults to MOCK_MODE=true; nothing to edit y
 ```bash
 pytest
 ```
-You should see `43 passed` (all tests, including the web endpoint tests).
+You should see `44 passed` (all tests, including the web endpoint tests).
 
 ## Run the server
 ```bash
@@ -49,6 +49,18 @@ You should see `Running on http://127.0.0.1:5000`. Then, in a second terminal:
 curl http://127.0.0.1:5000/api/health
 ```
 Expect `{"mock_mode":true,"ok":true}`.
+
+Then open **http://127.0.0.1:5000/** in a browser. Tip: make the window about
+800x480 (or use the browser's device toolbar) to preview the Pi touchscreen.
+
+## Using the UI
+
+- **Favorites screen:** one card per saved stop with the next 3 arrivals. The
+  page refreshes from the backend every 30 seconds and counts minutes down in
+  between. Amber `DELAYED` tags and `DUE` are shown. Tap ✕ then Remove to delete a stop.
+- **+ Add stop:** type part of a name (try `harrison` or `clark`), filter by
+  Trains/Buses, tap a result. Shared bus stops ask which routes to keep.
+- Try the always-empty mock stop: search `no service` to see the empty state.
 
 ## Endpoints
 
@@ -78,6 +90,7 @@ Mock "delayed" flags switch on and off every 10 minutes so you can see that stat
 ## Project layout
 
 - `app.py`: Flask URLs (thin)
+- `templates/index.html`, `static/css/theme.css`, `static/js/app.js`: the touchscreen UI
 - `parsing.py`: raw CTA JSON to clean data (all the weird cases live here)
 - `service.py`, `cache.py`: caching + stale fallback
 - `providers/mock.py`: fake data. `providers/cta.py`: real clients (Phase 4)

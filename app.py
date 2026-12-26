@@ -4,7 +4,7 @@ Run it with:  python app.py
 """
 
 from __future__ import annotations
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, render_template, request
 
 import db
 import stops as stop_catalog
@@ -28,9 +28,7 @@ def create_app(config: Config | None = None, source=None) -> Flask:
 
     @app.get("/")
     def home():
-        mode = "MOCK MODE (fake data)" if config.mock_mode else "LIVE CTA data"
-        return (f"<h1>Cyberdeck backend is running</h1><p>{mode}. The touchscreen UI arrives in "
-                "Phase 2.</p><p>Try <a href='/api/health'>/api/health</a>.</p>")
+        return render_template("index.html")
 
     @app.get("/api/health")
     def health():

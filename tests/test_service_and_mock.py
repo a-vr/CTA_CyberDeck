@@ -177,3 +177,10 @@ def test_http_favorites_flow_and_dashboard(client):
     assert client.delete(f"/api/favorites/{fav['id']}").status_code == 200
     assert client.delete(f"/api/favorites/{fav['id']}").status_code == 404
     assert client.post("/api/favorites", json={"type": "ferry"}).status_code == 400
+
+
+def test_http_serves_the_page_and_assets(client):
+    page = client.get("/")
+    assert page.status_code == 200 and b"CYBERDECK" in page.data
+    assert client.get("/static/js/app.js").status_code == 200
+    assert client.get("/static/css/theme.css").status_code == 200

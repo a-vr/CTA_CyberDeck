@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Cyberdeck</title>
+  <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>CYBERDECK <span id="mode" class="mode"></span></h1>
+    <div id="clock" class="clock"></div>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <!-- Screen 1: favorites -->
+  <main id="view-favs" class="view">
+    <div id="fav-list" class="list"></div>
+    <div id="fav-meta" class="meta"></div>
+    <footer class="actions">
+      <button id="btn-add" class="btn primary big">+ Add stop</button>
+    </footer>
+  </main>
+
+  <!-- Screen 2: add a stop -->
+  <main id="view-add" class="view" hidden>
+    <div class="searchrow">
+      <input id="q" type="search" placeholder="Search stops, e.g. harrison" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="filters" id="filters">
+      <button class="btn chip active" data-type="">All</button>
+      <button class="btn chip" data-type="train">Trains</button>
+      <button class="btn chip" data-type="bus">Buses</button>
+    </div>
+    <div id="results" class="list"></div>
+    <footer class="actions">
+      <button id="btn-back" class="btn big">&larr; Back</button>
+    </footer>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
