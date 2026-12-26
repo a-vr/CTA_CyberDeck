@@ -34,7 +34,6 @@ function openMap() {
       maxZoom: 19, attribution: "© OpenStreetMap contributors",
     }).addTo(mapState.map);
     mapState.stopLayer = L.layerGroup().addTo(mapState.map);
-    addHydeParkButton(mapState.map);
   }
   mapState.map.invalidateSize();         // the container was hidden until now
   loadMapData(true);
@@ -42,20 +41,6 @@ function openMap() {
   clearInterval(mapState.metaTimer);
   mapState.refreshTimer = setInterval(() => loadMapData(false), MAP_REFRESH_MS);
   mapState.metaTimer = setInterval(renderMapMeta, 1000);
-}
-
-/** A third button in the zoom control, under the + and - buttons: jump straight to Hyde Park. */
-function addHydeParkButton(map) {
-  const button = L.DomUtil.create("a", "leaflet-control-zoom-hp", map.zoomControl.getContainer());
-  button.href = "#";
-  button.textContent = "HP";
-  button.title = "Zoom to Hyde Park";
-  button.setAttribute("role", "button");
-  button.setAttribute("aria-label", "Zoom to Hyde Park");
-  L.DomEvent.on(button, "click", (event) => {
-    L.DomEvent.preventDefault(event);
-    map.setView(HYDE_PARK.center, HYDE_PARK.zoom);
-  });
 }
 
 function closeMap() {                    // stop polling when the screen isn't visible
@@ -180,4 +165,7 @@ document.addEventListener("DOMContentLoaded", () => {
     drawMap(true);
   });
   $("btn-fit").addEventListener("click", fitMapToContent);
+  $("btn-hp").addEventListener("click", () => {
+    if (mapState.map) mapState.map.setView(HYDE_PARK.center, HYDE_PARK.zoom);
+  });
 });

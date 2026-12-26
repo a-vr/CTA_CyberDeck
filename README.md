@@ -106,7 +106,7 @@ Tap **Map** on the favorites screen. It shows live vehicles on the routes of you
 favorites (a train line for a train stop, the chosen routes for a bus stop) and pins
 for your favorite stops. Markers refresh every 30 seconds and glide to their new spot.
 
-- **Both / Trains / Buses** toggle what is shown. ⌖ re-fits the map to everything shown. The **HP** button under the zoom buttons jumps to Hyde Park.
+- **Both / Trains / Buses** toggle what is shown. ⌖ re-fits the map to everything shown. The **HP** button (bottom right, left of ⌖) jumps to Hyde Park.
 - Tap a vehicle to see its route, destination and whether it is delayed (amber ring = delayed).
 - The map fits itself when you open it or change the toggle, but not on every refresh,
   so it never jumps while you are panning.
