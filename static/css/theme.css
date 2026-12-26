@@ -130,3 +130,10 @@ body::after {
   border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--text); }
 .veh.late .disc { box-shadow: 0 0 0 3px var(--warn), 0 0 8px var(--warn); }
 .stoppin { fill: var(--brass); }
+
+/* ---------- drag to reorder ---------- */
+.handle { min-height: 48px; min-width: 48px; padding: 0; font-size: 26px; line-height: 1; color: var(--dim);
+  cursor: grab; touch-action: none; }          /* touch-action: none = dragging here never scrolls the page */
+.card.making-room { transition: transform .15s ease; }
+.card.dragging { position: relative; z-index: 5; transition: none; border-color: var(--brass);
+  box-shadow: 0 8px 24px rgba(0,0,0,.7), 0 0 0 2px var(--brass); }

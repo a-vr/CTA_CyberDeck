@@ -223,3 +223,66 @@ def test_http_search_with_nothing_typed_lists_all_stops(client):
     buses = client.get("/api/stops/search?q=&type=bus").get_json()["stops"]
     assert buses and all(s["type"] == "bus" for s in buses)
     assert len(client.get("/api/stops/search?q=harrison").get_json()["stops"]) == 2
+
+
+# ----- dragging favorites into a new order -----
+
+def _three(path):
+    return [db.add_favorite(path, "bus", str(n), f"Stop {n}")["id"] for n in (1, 2, 3)]
+
+
+def test_favorites_keep_creation_order_by_default(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    ids = _three(path)
+    assert [f["id"] for f in db.list_favorites(path)] == ids
+
+
+def test_reorder_persists_and_new_favorites_go_last(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    a, b, c = _three(path)
+    result = db.reorder_favorites(path, [c, a, b])
+    assert [f["id"] for f in result] == [c, a, b]
+    assert [f["id"] for f in db.list_favorites(path)] == [c, a, b]          # saved, not just returned
+    d = db.add_favorite(path, "bus", "4", "Stop 4")["id"]
+    assert [f["id"] for f in db.list_favorites(path)] == [c, a, b, d]
+    db.add_favorite(path, "bus", "1", "Stop 1 renamed")                       # re-saving keeps its place
+    assert [f["id"] for f in db.list_favorites(path)] == [c, a, b, d]
+
+
+def test_reorder_is_forgiving_about_missing_and_unknown_ids(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    a, b, c = _three(path)
+    assert [f["id"] for f in db.reorder_favorites(path, [c])] == [c, a, b]    # unlisted keep their order
+    assert [f["id"] for f in db.reorder_favorites(path, [999, b, b, a])] == [b, a, c]
+
+
+def test_reorder_rejects_junk(tmp_path):
+    path = str(tmp_path / "f.sqlite3")
+    _three(path)
+    for bad in (["1"], [1.5], [None], [True]):
+        with pytest.raises(ValueError):
+            db.reorder_favorites(path, bad)
+
+
+def test_old_database_without_position_column_still_orders(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.sqlite3")
+    conn = sqlite3.connect(path)
+    conn.execute("""CREATE TABLE favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL,
+        stop_id TEXT NOT NULL, stop_name TEXT NOT NULL, routes TEXT NOT NULL DEFAULT '',
+        lat REAL, lon REAL, UNIQUE (type, stop_id))""")
+    conn.executemany("INSERT INTO favorites (type, stop_id, stop_name) VALUES ('bus', ?, ?)", [("1", "one"), ("2", "two")])
+    conn.commit(); conn.close()
+    first, second = [f["id"] for f in db.list_favorites(path)]
+    assert [f["id"] for f in db.reorder_favorites(path, [second, first])] == [second, first]
+
+
+def test_http_reorder(client):
+    ids = [client.post("/api/favorites", json={"type": "bus", "stop_id": s}).get_json()["id"] for s in ("14786", "5921", "6402")]
+    reply = client.put("/api/favorites/order", json={"ids": ids[::-1]})
+    assert [f["id"] for f in reply.get_json()["favorites"]] == ids[::-1]
+    assert [f["id"] for f in client.get("/api/favorites").get_json()["favorites"]] == ids[::-1]
+    assert [f["id"] for f in client.get("/api/favorites/arrivals").get_json()["favorites"]] == ids[::-1]
+    assert client.put("/api/favorites/order", json={"ids": "nope"}).status_code == 400
+    assert client.put("/api/favorites/order", json={"ids": ["x"]}).status_code == 400
+    assert client.put("/api/favorites/order", data="not json").status_code == 400

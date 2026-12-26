@@ -96,6 +96,18 @@ def create_app(config: Config | None = None, source=None) -> Flask:
             return fail(str(exc), 400)
         return jsonify(favorite), 201
 
+    @app.put("/api/favorites/order")
+    def reorder_favorites():
+        """Body: {"ids": [3, 1, 2]}, the favorites' ids in the order you want them."""
+        ids = (request.get_json(silent=True) or {}).get("ids")
+        if not isinstance(ids, list):
+            return fail('Send {"ids": [..]} with the favorite ids in the new order', 400)
+        try:
+            db.reorder_favorites(config.db_path, ids)
+        except ValueError as exc:
+            return fail(str(exc), 400)
+        return jsonify({"favorites": favorites_with_coords()})
+
     @app.delete("/api/favorites/<int:favorite_id>")
     def delete_favorite(favorite_id):
         if not db.remove_favorite(config.db_path, favorite_id):

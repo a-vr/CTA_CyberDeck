@@ -11,9 +11,14 @@ CREATE TABLE IF NOT EXISTS favorites (
     routes    TEXT NOT NULL DEFAULT '',   -- comma-separated, e.g. '22,36'
     lat       REAL,                       -- stop location, for the map pins
     lon       REAL,
+    position  INTEGER,                    -- display order (you can drag favorites around)
     UNIQUE (type, stop_id)
 )
 """
+
+
+# Dragged order first. Favorites with no position yet (older databases) keep their creation order.
+_ORDERED = "SELECT * FROM favorites ORDER BY COALESCE(position, id), id"
 
 
 def _connect(path):
@@ -22,9 +27,9 @@ def _connect(path):
     conn.execute(SCHEMA)
     # Databases created before the map existed lack lat/lon. Add them in place.
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(favorites)")}
-    for name in ("lat", "lon"):
+    for name, kind in (("lat", "REAL"), ("lon", "REAL"), ("position", "INTEGER")):
         if name not in columns:
-            conn.execute(f"ALTER TABLE favorites ADD COLUMN {name} REAL")
+            conn.execute(f"ALTER TABLE favorites ADD COLUMN {name} {kind}")
     return conn
 
 
@@ -36,7 +41,7 @@ def _row(row) -> dict:
 
 def list_favorites(path) -> list[dict]:
     with closing(_connect(path)) as conn:
-        return [_row(r) for r in conn.execute("SELECT * FROM favorites ORDER BY id")]
+        return [_row(r) for r in conn.execute(_ORDERED)]
 
 
 def add_favorite(path, stop_type, stop_id, stop_name, routes=(), lat=None, lon=None) -> dict:
@@ -49,8 +54,9 @@ def add_favorite(path, stop_type, stop_id, stop_name, routes=(), lat=None, lon=N
     with closing(_connect(path)) as conn:
         with conn:
             conn.execute(
-                """INSERT INTO favorites (type, stop_id, stop_name, routes, lat, lon)
-                   VALUES (?, ?, ?, ?, ?, ?)
+                """INSERT INTO favorites (type, stop_id, stop_name, routes, lat, lon, position)
+                   VALUES (?, ?, ?, ?, ?, ?,
+                           (SELECT COALESCE(MAX(COALESCE(position, id)), 0) + 1 FROM favorites))
                    ON CONFLICT (type, stop_id) DO UPDATE SET
                        stop_name = excluded.stop_name, routes = excluded.routes,
                        lat = COALESCE(excluded.lat, lat), lon = COALESCE(excluded.lon, lon)""",
@@ -66,3 +72,22 @@ def remove_favorite(path, favorite_id) -> bool:
         with conn:
             cursor = conn.execute("DELETE FROM favorites WHERE id = ?", (favorite_id,))
         return cursor.rowcount > 0
+
+
+def reorder_favorites(path, ids) -> list[dict]:
+    """Put favorites in the given order. Favorites not mentioned keep their relative order, after
+    the listed ones; ids that don't exist are ignored. Returns the new list."""
+    wanted = []
+    for item in ids:
+        if isinstance(item, bool) or not isinstance(item, int):
+            raise ValueError("ids must be a list of whole numbers")
+        if item not in wanted:
+            wanted.append(item)
+    with closing(_connect(path)) as conn:
+        existing = [row["id"] for row in conn.execute(_ORDERED)]
+        known = set(existing)
+        order = [i for i in wanted if i in known] + [i for i in existing if i not in wanted]
+        with conn:
+            conn.executemany("UPDATE favorites SET position = ? WHERE id = ?",
+                             [(position, fav_id) for position, fav_id in enumerate(order)])
+        return [_row(r) for r in conn.execute(_ORDERED)]

@@ -38,7 +38,7 @@ cp .env.example .env             # defaults to MOCK_MODE=true; nothing to edit y
 ```bash
 pytest
 ```
-You should see `87 passed` (all tests, including the web endpoint tests).
+You should see `98 passed` (all tests, including the web endpoint tests).
 
 ## Run the server
 ```bash
@@ -58,6 +58,9 @@ Then open **http://127.0.0.1:5000/** in a browser. Tip: make the window about
 - **Favorites screen:** one card per saved stop with the next 3 arrivals. The
   page refreshes from the backend every 30 seconds and counts minutes down in
   between. Amber `DELAYED` tags and `DUE` are shown. Tap ✕ then Remove to delete a stop.
+  **Drag the ⠿ handle** on a card to put your stops in the order you want; the order is saved.
+  (Only the handle drags, so swiping elsewhere on the list still scrolls. Hold the card near the
+  top or bottom edge to auto-scroll a long list.)
 - **+ Add stop:** opens with the full stop list (trains first, then buses, A to Z). Type to
   narrow it (try `harrison` or `clark`), filter by Trains/Buses, tap a result. The real CTA list has
   ~11,000 stops, so the untyped list shows the first 500 and says how many more there are. Shared bus stops ask which routes to keep.
@@ -143,6 +146,7 @@ for your favorite stops. Markers refresh every 30 seconds and glide to their new
 | `GET /api/arrivals?type=train&stop=30085` | Arrivals for one stop. For buses add `&routes=22,36` to keep only those routes |
 | `GET /api/favorites` | List favorites |
 | `POST /api/favorites` | Add one: JSON `{"type":"bus","stop_id":"14786"}` |
+| `PUT /api/favorites/order` | Save a new order: JSON `{"ids": [3, 1, 2]}` |
 | `DELETE /api/favorites/<id>` | Remove one |
 | `GET /api/favorites/arrivals` | All favorites with their arrivals (the dashboard's one call) |
 | `GET /api/vehicles?routes=train:Red,bus:22` | Vehicle positions; with no `routes`, uses your favorites' routes |
@@ -162,7 +166,7 @@ Mock "delayed" flags switch on and off every 10 minutes so you can see that stat
 ## Project layout
 
 - `app.py`: Flask URLs (thin)
-- `templates/index.html`, `static/css/theme.css`, `static/js/app.js`, `static/js/map.js`: the touchscreen UI
+- `templates/index.html`, `static/css/theme.css`, `static/js/app.js`, `static/js/map.js`, `static/js/reorder.js`: the touchscreen UI
 - `parsing.py`: raw CTA JSON to clean data (all the weird cases live here)
 - `service.py`, `cache.py`: caching + stale fallback
 - `providers/mock.py`: fake data. `providers/cta.py`: real CTA clients

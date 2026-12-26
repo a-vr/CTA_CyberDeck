@@ -23,6 +23,8 @@ const state = {
   fetchedAt: null,    // when (ms) we last got data, used to count minutes down
   loadFailed: false,  // could not reach our own backend
   confirmingId: null, // favorite id showing the "Remove?" prompt
+  dragging: false,    // a card is being dragged (see reorder.js)
+  renderPending: false, // a redraw was skipped during a drag
   filterType: "",     // "", "train" or "bus" on the Add screen
   picking: null,      // a bus stop awaiting route selection: {stop, selected:Set}
   searchSeq: 0,       // ignore out-of-date search responses
@@ -103,8 +105,10 @@ function favoriteCard(fav) {
   else if (!fav.arrivals.length) body = el("div", { class: "empty" }, "No upcoming arrivals");
   else body = el("div", {}, ...fav.arrivals.slice(0, ARRIVALS_SHOWN).map(arrivalRow));
 
-  return el("section", { class: "card" },
+  return el("section", { class: "card", "data-id": String(fav.id) },
     el("div", { class: "card-head" },
+      el("button", { class: "btn handle", "aria-label": "Drag to reorder " + fav.stop_name,
+        title: "Drag to reorder", onpointerdown: (event) => startDrag(event, fav.id) }, "⠿"),
       el("span", { class: "kind" }, fav.type === "train" ? "TRAIN" : "BUS"),
       el("div", { class: "card-name" }, fav.stop_name),
       el("button", { class: "btn remove", "aria-label": "Remove " + fav.stop_name,
@@ -117,6 +121,7 @@ function favoriteCard(fav) {
 }
 
 function renderFavorites() {
+  if (state.dragging) { state.renderPending = true; return; }   // don't pull cards out from under your finger
   const list = $("fav-list");
   const scroll = list.scrollTop;               // keep our place when redrawing
   list.replaceChildren();
@@ -139,6 +144,21 @@ function renderMeta() {
   const stale = state.favorites.some((f) => f.stale);
   meta.className = "meta" + (stale ? " stale" : "");
   meta.textContent = `Updated ${secs}s ago` + (stale ? " · CTA unreachable, showing older data" : "");
+}
+
+/** reorder.js calls this when you drop a card in a new place. `ids` is the new order. */
+async function onReordered(ids) {
+  const byId = new Map(state.favorites.map((fav) => [fav.id, fav]));
+  state.favorites = ids.map((id) => byId.get(id)).filter(Boolean);
+  state.renderPending = false;
+  renderFavorites();                                   // show the new order immediately
+  try {
+    await api("/api/favorites/order", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }),
+    });
+  } catch (err) {
+    await loadFavorites();                             // couldn't save: show what the server has
+  }
 }
 
 async function removeFavorite(id) {
